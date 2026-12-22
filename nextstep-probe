@@ -1,0 +1,101 @@
+#!/bin/sh
+# nextstep-probe: report what this system's compiler, linker and C library have.
+# Usage: sh ./nextstep-probe > probe.txt 2>&1
+# Uses only the stock tools.  It works in a new directory under /tmp, which it removes.
+# PROBE_CC chooses another compiler.
+
+CC=${PROBE_CC-cc}
+top=/tmp/nsprobe$$
+umask 077
+mkdir $top || exit 1
+trap 'cd /; rm -rf $top' 0
+trap 'exit 1' 1 2 3 15
+cd $top || exit 1
+
+echo "== system"
+hostinfo 2>/dev/null
+arch 2>/dev/null
+echo "== compiler"
+echo 'int main() { return 0; }' > t.c
+$CC -v -o t t.c 2>&1
+if ./t; then echo "compile and run: yes"; else echo "compile and run: NO"; exit 1; fi
+
+# flag FLAGS...: does the compiler take them, and does the program run?
+flag() {
+    rm -f t
+    if $CC "$@" -o t t.c > out 2>&1 && test -f t && ./t; then
+        if test -s out; then echo "yes (with messages)  $*"; else echo "yes  $*"; fi
+    else
+        echo "no   $*"
+    fi
+}
+echo "== flags"
+flag -traditional-cpp
+flag -O2
+flag -m486
+flag -mv8
+flag -posix
+flag -D_POSIX_SOURCE
+flag -lposix
+flag -lsys_s
+flag -framework System
+flag -framework Foundation
+flag -Wl,-bind_at_load
+flag -lNeXT_s
+flag -lFoundation_s
+flag -ObjC
+
+echo "== predefined macros"
+for m in NeXT __NeXT__ __MACH__ mc68000 __mc68000__ __m68k__ m68k i386 __i386__ sparc __sparc__ hppa __hppa__ __BIG_ENDIAN__ __LITTLE_ENDIAN__ __STDC__; do
+    {
+        echo "#ifndef $m"
+        echo "choke me"
+        echo "#endif"
+        echo "int x;"
+    } > m.c
+    if $CC -c m.c > /dev/null 2>&1; then echo "yes  $m"; else echo "no   $m"; fi
+done
+
+echo "== headers"
+for h in unistd.h stdlib.h string.h limits.h dirent.h termios.h sys/termios.h sgtty.h utime.h sys/utsname.h sys/wait.h sys/select.h sys/dir.h sys/mman.h stdint.h regex.h libc.h bsd/libc.h pthread.h mach/mach.h objc/objc.h appkit/appkit.h AppKit/AppKit.h Foundation/Foundation.h foundation/NSObject.h; do
+    echo "#include <$h>" > h.c
+    if $CC -c h.c > /dev/null 2>&1; then
+        echo "yes  $h"
+    elif $CC -D_POSIX_SOURCE -c h.c > /dev/null 2>&1; then
+        echo "yes  $h (only with -D_POSIX_SOURCE)"
+    else
+        echo "no   $h"
+    fi
+done
+
+echo "== functions (plain link, then -lposix)"
+for f in snprintf vsnprintf strdup strcasecmp memmove memccpy bcopy strerror strtoul strtol strtod setenv putenv getcwd getwd waitpid wait3 wait4 sigaction sigprocmask setsid setpgid tcgetattr tcsetpgrp select poll usleep nanosleep mkstemp mktemp mkfifo rename fchdir ftruncate truncate getrlimit getpagesize mmap utime utimes uname opendir readdir atexit on_exit regcomp re_comp inet_aton gethostbyname socketpair openpty dlopen rld_load NSLinkModule __divdi3 __moddi3 __udivdi3 __fixdfdi __floatdidf; do
+    echo "char $f(); int main() { $f(); return 0; }" > f.c
+    rm -f t
+    if $CC -o t f.c > /dev/null 2>&1; then
+        echo "yes  $f"
+    elif $CC -o t f.c -lposix > /dev/null 2>&1; then
+        echo "yes  $f (-lposix)"
+    else
+        echo "no   $f"
+    fi
+done
+
+echo "== signed compare (0 means memcmp and strcmp compare bytes as unsigned)"
+cat > s.c <<'EOF'
+char *a = "\200", *b = "\001";
+int main() { return (memcmp(a, b, 1) > 0 ? 0 : 1) + (strcmp(a, b) > 0 ? 0 : 2); }
+EOF
+if $CC -o s s.c > /dev/null 2>&1; then ./s; echo $?; else echo "did not compile"; fi
+
+echo "== tools"
+for t in make gnumake gnutar tar compress uncompress gzip sed awk nawk gawk grep egrep expr cut tr sort patch perl install ranlib ar as ld nm otool lipo file libtool strip openssl; do
+    where=no
+    for d in /bin /usr/bin /usr/ucb /usr/etc /etc /usr/local/bin; do
+        if test -f $d/$t; then where=$d/$t; break; fi
+    done
+    echo "$t: $where"
+done
+echo "== libraries"
+ls -l /usr/shlib /lib/*.a /usr/lib/*.a /usr/lib/*.dylib /NextLibrary/Frameworks 2>/dev/null
+echo "== done"

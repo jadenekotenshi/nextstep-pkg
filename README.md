@@ -1,3 +1,10 @@
+# nextstep-pkg
+
+A fork of [openstep-pkg](https://github.com/jadenekotenshi/openstep-pkg), to be ported to
+NeXTSTEP 3.3.  **The port has not started working yet:** the packages and the text below are
+still those for OPENSTEP 4.2, and nothing here has been built on 3.3.  See
+[NEXTSTEP.md](NEXTSTEP.md) for the plan and [STATUS.md](STATUS.md) for the results.
+
 # `pkg`
 
 A minimal package manager for OPENSTEP.
